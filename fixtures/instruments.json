@@ -1,0 +1,12 @@
+{
+  "instruments": [
+    {
+      "id": "BOND-001",
+      "display_name": "HydraX Tokenised Bond Series 1",
+      "issuer": "issuer",
+      "denomination": "minor_units",
+      "description": "A tokenised bond. Amounts are expressed as integer minor-units (e.g. 1 = 0.01 face-value units at 1/100 denomination). Use integer arithmetic — no floats — to avoid rounding errors. This is the only instrument involved in transfer steps in this scenario."
+    }
+  ],
+  "notes": "Only BOND-001 is transferred in this scenario. A multi-instrument DvP scenario is out of scope for the 6h variant."
+}

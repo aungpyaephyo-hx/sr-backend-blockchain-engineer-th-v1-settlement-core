@@ -1,0 +1,9 @@
+{
+  "opening_balances": [
+    { "party": "alice", "instrument": "BOND-001", "amount": 1000 },
+    { "party": "bob",   "instrument": "BOND-001", "amount": 500  },
+    { "party": "carol", "instrument": "BOND-001", "amount": 0    }
+  ],
+  "total": 1500,
+  "notes": "Conservation invariant: sum of all BOND-001 balances must equal 1500 after every settled step. A reconciler that violates this has a double-count or unit-destruction bug."
+}

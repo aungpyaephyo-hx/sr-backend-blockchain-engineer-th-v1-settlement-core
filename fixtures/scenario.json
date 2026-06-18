@@ -1,0 +1,216 @@
+{
+  "scenario": {
+    "name": "15-step settlement scenario with chaos",
+    "description": "A scripted sequence of transfer instructions that exercises idempotency, duplicate-event deduplication, out-of-order event handling, lost-confirmation retry, crash recovery, and concurrent double-submission. Run through your submission + reconciler path, applying the chaos config to your SimLedger. Final positions must match the expected_final_positions block.",
+    "expected_final_positions": [
+      { "party": "alice", "instrument": "BOND-001", "amount": 580 },
+      { "party": "bob",   "instrument": "BOND-001", "amount": 780 },
+      { "party": "carol", "instrument": "BOND-001", "amount": 140 }
+    ],
+    "conservation_check": {
+      "instrument": "BOND-001",
+      "expected_total": 1500,
+      "note": "Sum of all final balances must equal 1500. Any other value means units were created or destroyed — a reconciler bug."
+    },
+    "idempotency_check": "Running the full scenario a second time immediately after completion must produce identical final positions and zero new settlement events. This is the highest-signal correctness check."
+  },
+  "steps": [
+    {
+      "step": 1,
+      "command_id": "cmd-001",
+      "type": "normal",
+      "from": "alice",
+      "to": "bob",
+      "instrument": "BOND-001",
+      "amount": 100,
+      "notes": "Happy path. Alice transfers 100 BOND-001 to Bob. Expect RECEIVED → SUBMITTED → PENDING → SETTLED.",
+      "chaos": {},
+      "running_balances_after": { "alice": 900, "bob": 600, "carol": 0 }
+    },
+    {
+      "step": 2,
+      "command_id": "cmd-002",
+      "type": "normal",
+      "from": "bob",
+      "to": "carol",
+      "instrument": "BOND-001",
+      "amount": 50,
+      "notes": "Happy path. Bob transfers 50 BOND-001 to Carol.",
+      "chaos": {},
+      "running_balances_after": { "alice": 900, "bob": 550, "carol": 50 }
+    },
+    {
+      "step": 3,
+      "command_id": "cmd-003",
+      "type": "double-submit",
+      "from": "alice",
+      "to": "bob",
+      "instrument": "BOND-001",
+      "amount": 200,
+      "notes": "Double-submit: the same command_id is submitted twice sequentially before the first settles. The second submission must be a no-op (return the original instruction; zero new Ledger.Submit calls; zero duplicate rows). The transfer must settle exactly once.",
+      "chaos": {
+        "double_submit_sequential": true
+      },
+      "running_balances_after": { "alice": 700, "bob": 750, "carol": 50 }
+    },
+    {
+      "step": 4,
+      "command_id": "cmd-004",
+      "type": "duplicate-event",
+      "from": "bob",
+      "to": "carol",
+      "instrument": "BOND-001",
+      "amount": 100,
+      "notes": "Duplicate ledger event: the SimLedger emits the SETTLED event for this instruction twice. The reconciler must deduplicate on event identity (not arrival order) and advance state only once. Positions must not double-count.",
+      "chaos": {
+        "duplicate_event": true
+      },
+      "running_balances_after": { "alice": 700, "bob": 650, "carol": 150 }
+    },
+    {
+      "step": 5,
+      "command_id": "cmd-005",
+      "type": "out-of-order",
+      "from": "carol",
+      "to": "alice",
+      "instrument": "BOND-001",
+      "amount": 30,
+      "notes": "Out-of-order event delivery: the SimLedger emits SETTLED before PENDING for this instruction. The reconciler must converge to the correct final state regardless of arrival order.",
+      "chaos": {
+        "out_of_order": true
+      },
+      "running_balances_after": { "alice": 730, "bob": 650, "carol": 120 }
+    },
+    {
+      "step": 6,
+      "command_id": "cmd-006",
+      "type": "lost-confirmation",
+      "from": "alice",
+      "to": "carol",
+      "instrument": "BOND-001",
+      "amount": 50,
+      "notes": "Lost confirmation: the SimLedger drops the first confirmation response. The caller must retry. Despite the retry, the transfer must settle exactly once — no double-count in positions.",
+      "chaos": {
+        "lose_confirmation": true
+      },
+      "running_balances_after": { "alice": 680, "bob": 650, "carol": 170 }
+    },
+    {
+      "step": 7,
+      "command_id": "cmd-007",
+      "type": "normal",
+      "from": "bob",
+      "to": "alice",
+      "instrument": "BOND-001",
+      "amount": 100,
+      "notes": "Happy path. Bob transfers 100 BOND-001 back to Alice.",
+      "chaos": {},
+      "running_balances_after": { "alice": 780, "bob": 550, "carol": 170 }
+    },
+    {
+      "step": 8,
+      "command_id": "cmd-008",
+      "type": "normal",
+      "from": "carol",
+      "to": "bob",
+      "instrument": "BOND-001",
+      "amount": 20,
+      "notes": "Happy path. Carol transfers 20 BOND-001 to Bob.",
+      "chaos": {},
+      "running_balances_after": { "alice": 780, "bob": 570, "carol": 150 }
+    },
+    {
+      "step": 9,
+      "command_id": "cmd-009",
+      "type": "normal",
+      "from": "alice",
+      "to": "bob",
+      "instrument": "BOND-001",
+      "amount": 150,
+      "notes": "Happy path. Alice transfers 150 BOND-001 to Bob.",
+      "chaos": {},
+      "running_balances_after": { "alice": 630, "bob": 720, "carol": 150 }
+    },
+    {
+      "step": 10,
+      "command_id": "cmd-010",
+      "type": "crash-marker",
+      "from": "carol",
+      "to": "alice",
+      "instrument": "BOND-001",
+      "amount": 50,
+      "notes": "Crash recovery: the SimLedger submits cmd-010 but crashes immediately after Ledger.Submit returns (before the SETTLED event is processed). On restart, the reconciler must call Ledger.Status for all non-terminal instructions and recover cmd-010's true state from the ledger before reporting readyz. The instruction must still settle exactly once after recovery. Positions must reflect the completed settlement.",
+      "chaos": {
+        "crash_after_submit": true
+      },
+      "running_balances_after": { "alice": 680, "bob": 720, "carol": 100 }
+    },
+    {
+      "step": 11,
+      "command_id": "cmd-011",
+      "type": "normal",
+      "from": "bob",
+      "to": "carol",
+      "instrument": "BOND-001",
+      "amount": 80,
+      "notes": "Happy path, run after crash recovery. Verifies the reconciler is healthy after a restart.",
+      "chaos": {},
+      "running_balances_after": { "alice": 680, "bob": 640, "carol": 180 }
+    },
+    {
+      "step": 12,
+      "command_id": "cmd-012",
+      "type": "concurrent-double-submit",
+      "from": "alice",
+      "to": "bob",
+      "instrument": "BOND-001",
+      "amount": 100,
+      "notes": "Concurrent double-submit: two goroutines submit the same command_id simultaneously. Exactly one instruction must be created and settled. The second concurrent submit must return the original instruction (zero new Ledger.Submit calls; zero duplicate rows). The -race flag must not detect a data race. Run your test for this case under `go test -race`.",
+      "chaos": {
+        "double_submit_concurrent": true
+      },
+      "running_balances_after": { "alice": 580, "bob": 740, "carol": 180 }
+    },
+    {
+      "step": 13,
+      "command_id": "cmd-013",
+      "type": "normal",
+      "from": "carol",
+      "to": "bob",
+      "instrument": "BOND-001",
+      "amount": 40,
+      "notes": "Happy path. Carol transfers 40 BOND-001 to Bob.",
+      "chaos": {},
+      "running_balances_after": { "alice": 580, "bob": 780, "carol": 140 }
+    },
+    {
+      "step": 14,
+      "command_id": "cmd-014",
+      "type": "duplicate-event",
+      "from": "bob",
+      "to": "alice",
+      "instrument": "BOND-001",
+      "amount": 0,
+      "notes": "PHANTOM STEP — no transfer. The SimLedger emits a duplicate of cmd-013's SETTLED event a second time (delayed replay). The reconciler must deduplicate and not re-advance the state machine. Positions must not change. amount=0 means no new instruction is created; this step tests the reconciler's event-dedup path in isolation.",
+      "chaos": {
+        "replay_event_for_command_id": "cmd-013",
+        "duplicate_event": true
+      },
+      "running_balances_after": { "alice": 580, "bob": 780, "carol": 140 }
+    },
+    {
+      "step": 15,
+      "command_id": "cmd-015",
+      "type": "normal",
+      "from": "alice",
+      "to": "carol",
+      "instrument": "BOND-001",
+      "amount": 0,
+      "notes": "FINAL IDEMPOTENCY PROBE — no transfer. This step represents running `make scenario` a second time, which re-submits all prior command_ids. Every prior command_id must return its original instruction with zero new Ledger.Submit calls and zero duplicate rows. This step is implicit: your `make scenario` runner should re-drive steps 1-13 with their original command_ids on the second run and assert identical final positions emerge. amount=0 is a sentinel — do not create an instruction for this step.",
+      "chaos": {
+        "idempotency_probe": true
+      },
+      "running_balances_after": { "alice": 580, "bob": 780, "carol": 140 }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "parties": [
+    {
+      "id": "alice",
+      "display_name": "Alice",
+      "role": "holder",
+      "description": "Primary token holder; starts with the largest BOND-001 position."
+    },
+    {
+      "id": "bob",
+      "display_name": "Bob",
+      "role": "holder",
+      "description": "Secondary token holder; starts with a mid-sized BOND-001 position."
+    },
+    {
+      "id": "carol",
+      "display_name": "Carol",
+      "role": "holder",
+      "description": "Third holder; starts with no BOND-001, receives transfers during the scenario."
+    },
+    {
+      "id": "issuer",
+      "display_name": "HydraX Issuer",
+      "role": "issuer",
+      "description": "The party that issued BOND-001. Does not hold units; not a transfer participant in this scenario."
+    }
+  ]
+}
